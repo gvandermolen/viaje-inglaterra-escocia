@@ -360,6 +360,28 @@ section.sec[hidden]{display:none!important}
   nav.tabs{display:flex}
 }
 @media (max-width:959px){nav.tabs{display:none}}
+
+.card .daythumb{align-self:center;flex:none;width:76px;height:68px;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--soft);cursor:zoom-in;position:relative}
+.card .daythumb img{display:block;width:100%;height:100%;object-fit:cover}
+.card .daythumb:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.daycredit{margin:0 0 10px;font-size:11.5px;color:var(--muted)}
+@media (max-width:959px){.card .daythumb{width:60px;height:64px}.card.fold{padding:11px}.card .head{gap:6px}}
+@media (max-width:959px){.card .head .mapbtn,.card .head .foldbtn{align-self:center}}
+
+.card .headmain{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px}
+.card .headmain > .day,.card .headmain > h3{flex:0 0 100%}
+.daykm{color:var(--acc-2);font-weight:600;white-space:nowrap}
+.card .head{display:grid;grid-template-columns:76px minmax(0,1fr) 30px;grid-template-rows:1fr 1fr;column-gap:10px;row-gap:4px;align-items:center}
+.card .head > .daythumb{grid-column:1;grid-row:1/3}
+.card .head > .headmain{grid-column:2;grid-row:1/3}
+.card .head > .mapbtn,.card .head > .foldbtn{grid-column:3;justify-self:end;margin:0;width:30px;height:30px;padding:0;justify-content:center;align-self:center}
+.card .head > .mapbtn{grid-row:1;align-self:end}
+.card .head > .foldbtn{grid-row:2;align-self:start}
+@media (min-width:960px){.card .head{grid-template-columns:76px minmax(0,1fr) 32px 30px;grid-template-rows:auto;column-gap:8px}
+ .card .head > .daythumb,.card .head > .headmain{grid-row:1}
+ .card .head > .mapbtn,.card .head > .foldbtn{grid-row:1;align-self:center}
+ .card .head > .foldbtn{grid-column:4}}
+@media (max-width:959px){.card .head{grid-template-columns:62px minmax(0,1fr) 28px;column-gap:8px}.card .daythumb{width:62px;height:62px}.card .head h3{font-size:15px;gap:4px}.card .head > .mapbtn,.card .head > .foldbtn{width:28px;height:28px}.card .headmain{column-gap:8px}}
 </style>
 </head>
 <body>
@@ -1055,6 +1077,26 @@ function stayHTML(pin){
 }
 function openStay(key){showTab('s-itin');const d=document.getElementById('stay-'+key);const card=document.getElementById('day-'+key);if(card&&card._setOpen)card._setOpen(true);if(d)d.open=true;if(card)scrollToEl(card);}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-goto]');if(a){e.preventDefault();openStay(a.dataset.goto);}});
+// Foto representativa de cada tarjeta del itinerario
+const DAY_PHOTOS={
+ "1–2":["G","d12",4], "2":["G","d12",0],
+ "3":["G","d3",0], "4":["P","Bourton-on-the-Water",0],
+ "5–6":["G","d56",3], "6":["P","Crucero por el lago Windermere",0],
+ "7":["G","d7",0], "8":["G","d7",4],
+ "8–9":["G","d89",0], "9":["G","d89",3],
+ "10":["P","Mirador de las Three Sisters",0],
+ "11–12":["G","d1112",0], "12":["G","d1112",1], "12b":["G","d1112",4],
+ "13":["G","c_urquhart",0], "14":["G","d14",1]
+};
+const smallPhotos=(()=>{const m=new Map();Object.values(PLACEPH).forEach(list=>list.forEach(p=>{if(p.s)m.set(p.p||p.u,p.s);}));return m;})();
+function dayPhoto(it){
+ const ref=it.type==='flight' ? (it.from==='EZE'?["G","d12",2]:["G","d89",4]) : DAY_PHOTOS[it.pin];
+ if(!ref) return null;
+ const p=(ref[0]==='G'?GALLERIES:PLACEPH)[ref[1]]?.[ref[2]];
+ if(!p) return null;
+ const s=p.s||smallPhotos.get(p.p)||p.u.replace(/\/1280px-/,'/330px-').split('?')[0];
+ return {...p,s};
+}
 // ---- Línea de tiempo
 const tl=document.getElementById('timeline');
 const li=a=>`<ul>${a.map(b=>`<li>${b}</li>`).join('')}</ul>`;
@@ -1077,11 +1119,36 @@ items.forEach((it,i)=>{
     selectRoute(null,false);
     document.getElementById('maplabel').textContent=layers[i].label;
     setTimeout(()=>{layers[i].focus();layers[i].open();},mapwrap.classList.contains('collapsed')?330:0);};
+  const photo=dayPhoto(it);
+  if(photo){
+    const ph=document.createElement('button');
+    ph.type='button';ph.className='daythumb';
+    ph.title=photo.c+' · Foto: '+photo.a+' · '+photo.l;
+    ph.setAttribute('aria-label','Ampliar foto: '+photo.c);
+    const im=document.createElement('img');
+    im.src=photo.s;im.alt=photo.c;im.loading='lazy';im.decoding='async';im.width=76;im.height=68;
+    im.onerror=()=>{if(!im.dataset.fallback){im.dataset.fallback='1';im.src=photo.u;}};
+    ph.appendChild(im);
+    c.querySelector('.head').insertBefore(ph,c.querySelector('.headmain'));
+    ph.addEventListener('click',e=>{e.stopPropagation();openList([photo],it.day+' · '+it.title,0);});
+    const cr=document.createElement('div');cr.className='daycredit';
+    cr.innerHTML='Foto: '+esc(photo.c)+' · '+esc(photo.a)+' · '+esc(photo.l)+' · <a href="'+esc(photo.p)+'" target="_blank" rel="noopener">Wikimedia Commons</a>';
+    c.querySelector('.card-body').prepend(cr);
+  }
+  const dayLegs=it.routeDay ? ROUTE_LEGS.filter(l=>l.day===it.routeDay && !l.alt) : [];
+  if(dayLegs.length){
+    const totalKm=dayLegs.reduce((sum,l)=>sum+l.km,0);
+    const kmEl=document.createElement('div');
+    kmEl.className='sleepmini daykm';
+    kmEl.title='Distancia en auto por ruta, sin contar las alternativas';
+    kmEl.innerHTML=ic('car')+'<span>'+fmtKm(totalKm)+' km en auto</span>';
+    c.querySelector('.headmain').appendChild(kmEl);
+  }
   const head=c.querySelector('.head');
   const setOpen=open=>{c.classList.toggle('open',open);head.setAttribute('aria-expanded',open?'true':'false');};
   const toggle=()=>setOpen(!c.classList.contains('open'));
   head.onclick=e=>{ if(e.target.closest('[data-mapfocus]')){ focus(); return; } toggle(); };
-  head.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); toggle(); } };
+  head.onkeydown=e=>{ if(e.target!==head) return; if(e.key==='Enter'||e.key===' '){ e.preventDefault(); toggle(); } };
   c._setOpen=setOpen;
   tl.appendChild(c);cards.push(c);
 });
