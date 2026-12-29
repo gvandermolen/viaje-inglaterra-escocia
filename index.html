@@ -328,6 +328,38 @@ details.stay[open]>summary .chev{transform:rotate(180deg)}
   .daypick{position:absolute;left:26px;right:26px;bottom:26px;z-index:500;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh)}
   .mapwrap{position:relative}
 }
+
+/* ===== rediseno: panel scroll independiente, dias plegables, tabs reales ===== */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{padding-bottom:0}
+.app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.mapwrap{position:relative;top:auto;flex:none}
+.panel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom))}
+nav.tabs{display:flex;flex-wrap:wrap;gap:2px;overflow-x:auto;position:sticky;top:0;z-index:6;padding:8px 12px;background:rgba(255,255,255,.94);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);scrollbar-width:none}
+nav.tabs a{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:7px 10px;border-radius:8px;font-size:13px;font-weight:500;color:var(--muted)}
+nav.tabs a:hover,nav.tabs a.on{background:var(--acc-soft);color:var(--acc-2);text-decoration:none}
+section.sec[hidden]{display:none!important}
+.card.fold .card-body{display:none}
+.card.fold.open .card-body{display:block}
+.card .head{display:flex;align-items:flex-start;gap:8px}
+.card .headmain{flex:1;min-width:0}
+.card .head h3{margin-bottom:2px}
+.sleepmini{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12.5px;color:var(--muted)}
+.sleepmini svg{width:14px;height:14px}
+.foldbtn{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);display:grid;place-items:center;cursor:pointer;margin-top:2px}
+.card.open .foldbtn svg{transform:rotate(180deg)}
+.foldbtn svg{transition:transform .2s var(--ease)}
+.mapbtn{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--acc-2);border-radius:999px;padding:6px 9px;font:600 12px/1 Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-top:2px}
+@media (min-width:960px){
+  body{padding-bottom:0}
+  .app{display:grid;grid-template-columns:minmax(440px,560px) 1fr;height:100vh;align-items:stretch}
+  .panel{grid-column:1;grid-row:1;height:100vh;min-height:0;overflow-y:auto;padding-bottom:24px}
+  .mapwrap{grid-column:2;grid-row:1;height:100vh;position:relative;top:auto}
+  nav.tabs{display:flex}
+}
+@media (max-width:959px){nav.tabs{display:none}}
 </style>
 </head>
 <body>
@@ -362,7 +394,7 @@ details.stay[open]>summary .chev{transform:rotate(180deg)}
     <div class="content" id="content">
       <section class="sec" id="s-itin">
         <div class="sec-h"><span class="sec-ic"><i data-lucide="map"></i></span><h2>Itinerario</h2></div>
-        <p class="sec-sub">Tocá el título de una tarjeta para verla en el mapa. Los tramos en auto siguen las rutas reales y muestran distancia y tiempo de manejo sin paradas, calculados con OSRM.</p>
+        <p class="sec-sub">Tocá un día para abrirlo o cerrarlo. El botón del mapa muestra ese día en el mapa. Los tramos en auto siguen las rutas reales y muestran distancia y tiempo de manejo sin paradas, calculados con OSRM.</p>
         <div class="tl" id="timeline"></div>
       </section>
     </div>
@@ -982,11 +1014,23 @@ btns.addTo(map);
 document.getElementById('b-uk').onclick=()=>{selectRoute(null,false);fitUK();};
 document.getElementById('b-all').onclick=()=>{selectRoute(null,false);map.fitBounds(L.latLngBounds([P.EZE,P.GIG,P.EDI,P.LHR]).pad(.1));};
 // ---- Navegación con desplazamiento (compensa el mapa fijo en celular)
+const panel=document.getElementById('panel');
 function scrollToEl(el){
-  const off=isDesk()?60:(mapwrap.getBoundingClientRect().height+8);
-  window.scrollTo({top:el.getBoundingClientRect().top+window.scrollY-off,behavior:'smooth'});
+  if(!el) return;
+  const top=el.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 8;
+  panel.scrollTo({top:Math.max(0,top),behavior:'smooth'});
 }
-document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();const el=document.getElementById(a.dataset.nav);if(el)scrollToEl(el);}));
+function showTab(id){
+  document.querySelectorAll('section.sec').forEach(s=>{ s.hidden = s.id!==id; });
+  document.querySelectorAll('[data-nav]').forEach(a=>{
+    const on=a.dataset.nav===id;
+    a.classList.toggle('on', on);
+    if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
+  });
+  panel.scrollTop=0;
+  setTimeout(()=>map.invalidateSize(),50);
+}
+document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();showTab(a.dataset.nav);}));
 // ---- Hospedajes dentro de cada parada
 const pv=s=>{const m=String(s).match(/£(\d+)/);return m?+m[1]:1e9;};
 const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'');}catch(e){return u;}};
@@ -1009,32 +1053,36 @@ function stayHTML(pin){
     ${L.map(hotelHTML).join('')}
     <div class="credit" style="padding:0 12px 10px">Precios aprox. por noche para 2, relevados en octubre de 2026 para temporada baja; pueden subir en Pascua.</div></details>`;
 }
-function openStay(key){const d=document.getElementById('stay-'+key);const card=document.getElementById('day-'+key);if(d)d.open=true;if(card)scrollToEl(card);}
+function openStay(key){showTab('s-itin');const d=document.getElementById('stay-'+key);const card=document.getElementById('day-'+key);if(card&&card._setOpen)card._setOpen(true);if(d)d.open=true;if(card)scrollToEl(card);}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-goto]');if(a){e.preventDefault();openStay(a.dataset.goto);}});
 // ---- Línea de tiempo
 const tl=document.getElementById('timeline');
 const li=a=>`<ul>${a.map(b=>`<li>${b}</li>`).join('')}</ul>`;
 items.forEach((it,i)=>{
   const c=document.createElement('article');
-  c.className='card'+(it.type==='flight'?' flight':'');
+  c.className='card fold'+(it.type==='flight'?' flight':'');
   if(it.pin) c.id='day-'+it.pin;
   c.innerHTML = it.type==='flight'
-    ? `<div class="head"><div class="day">${ic(it.from==='EZE'?'plane-takeoff':'plane-landing')}${esc(it.day)}</div><h3>${esc(it.title)}</h3></div>
-       <div class="froute"><span class="code">${it.from}</span>${(it.stops||[]).map(s=>`<span class="line">${ic('plane')}</span><span class="stop">${s}</span>`).join('')}<span class="line">${ic('plane')}</span><span class="code">${it.to}</span></div>
-       ${li(it.bullets)}${legsHTML(it.routeDay)}<div class="fnote">${esc(it.note||"Sin reservar.")}</div>`
-    : `<div class="head"><div class="day"><span class="pinlbl">${esc(it.n||it.pin)}</span>${esc(it.day)}</div><h3>${esc(it.title)}${it.pos===P.londres?'<span class="badge">sin auto</span>':''}</h3></div>${li(it.bullets)}
+    ? `<div class="head" role="button" tabindex="0" aria-expanded="false"><div class="headmain"><div class="day">${ic(it.from==='EZE'?'plane-takeoff':'plane-landing')}${esc(it.day)}</div><h3>${esc(it.title)}</h3></div><button type="button" class="mapbtn" data-mapfocus aria-label="Ver en el mapa">${ic('map')}</button><span class="foldbtn" aria-hidden="true">${ic('chevron-down')}</span></div>
+       <div class="card-body"><div class="froute"><span class="code">${it.from}</span>${(it.stops||[]).map(s=>`<span class="line">${ic('plane')}</span><span class="stop">${s}</span>`).join('')}<span class="line">${ic('plane')}</span><span class="code">${it.to}</span></div>
+       ${li(it.bullets)}${legsHTML(it.routeDay)}<div class="fnote">${esc(it.note||"Sin reservar.")}</div></div>`
+    : `<div class="head" role="button" tabindex="0" aria-expanded="false"><div class="headmain"><div class="day"><span class="pinlbl">${esc(it.n||it.pin)}</span>${esc(it.day)}</div><h3>${esc(it.title)}${it.pos===P.londres?'<span class="badge">sin auto</span>':''}</h3>${it.sleep?`<div class="sleepmini">${ic('bed-double')}<span>Noche en ${esc(it.sleep)}</span></div>`:''}</div><button type="button" class="mapbtn" data-mapfocus aria-label="Ver en el mapa">${ic('map')}</button><span class="foldbtn" aria-hidden="true">${ic('chevron-down')}</span></div><div class="card-body">${li(it.bullets)}
        ${DAY_WINTER[it.pin]?`<div class="callout win">${ic('snowflake')}<span>${esc(DAY_WINTER[it.pin])}</span></div>`:''}
        ${legsHTML(it.routeDay)}${it.sleep?`<div class="meta"><div class="row">${ic('bed-double')}<span>Noche en ${esc(it.sleep)}</span></div></div>`:''}
        <div class="acts">${camBtn(STOP_KEY[it.pin],it.day+' · '+it.title)}${seeBtn(STOP_KEY[it.pin])}</div>
-       ${stayHTML(it.pin)}`;
+       ${stayHTML(it.pin)}</div>`;
   const focus=()=>{cards.forEach(x=>x.classList.remove('active'));c.classList.add('active');
     if(mapwrap.classList.contains('collapsed')) setMap(true);
     if(it.routeDay && it.type!=='flight'){ selectRoute(it.routeDay,true); return; }
     selectRoute(null,false);
     document.getElementById('maplabel').textContent=layers[i].label;
     setTimeout(()=>{layers[i].focus();layers[i].open();},mapwrap.classList.contains('collapsed')?330:0);};
-  c.querySelector('.head').onclick=focus;
-  c.addEventListener('click',e=>{ if(e.target.closest('.head,button,a,details,summary,.strip')) return; focus(); });
+  const head=c.querySelector('.head');
+  const setOpen=open=>{c.classList.toggle('open',open);head.setAttribute('aria-expanded',open?'true':'false');};
+  const toggle=()=>setOpen(!c.classList.contains('open'));
+  head.onclick=e=>{ if(e.target.closest('[data-mapfocus]')){ focus(); return; } toggle(); };
+  head.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); toggle(); } };
+  c._setOpen=setOpen;
   tl.appendChild(c);cards.push(c);
 });
 // ---- Secciones
@@ -1214,12 +1262,9 @@ function setSc(k){BSC=k;try{localStorage.setItem('bsc',k);}catch(e){}
 bud.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setSc(b.dataset.sc));
 setSc(BSC);
 
-// resaltar sección activa en la navegación
-const navLinks=[...document.querySelectorAll('[data-nav]')];
-const io=new IntersectionObserver(ents=>{ents.forEach(en=>{if(en.isIntersecting){navLinks.forEach(a=>a.classList.toggle('on',a.dataset.nav===en.target.id));}});},{rootMargin:'-45% 0px -50% 0px'});
-document.querySelectorAll('section.sec').forEach(s=>io.observe(s));
 renderIcons();
 setTimeout(()=>map.invalidateSize(),200);
+showTab('s-itin');
 document.documentElement.setAttribute('data-ready','1');
 </script>
 </body>
